@@ -7,7 +7,7 @@ import { EditSheet } from "./EditSheet";
 import { EmployeeDetailSheet } from "./EmployeeDetailSheet";
 import { AddEmployeeSheet } from "./AddEmployeeSheet";
 
-function EmployeeCard({u,users,ptoRequests,canEdit,setEditing,setViewingId}) {
+function EmployeeCard({u,users,ptoRequests,canEdit,setEditing,setViewingId,constructionProjects=[]}) {
   const bal=u.role!=="admin"?getPTOBalance(u.id,users,ptoRequests):null;
   const hireDate=u.hireDate||"2020-01-01";
   const hireMs=new Date(hireDate+"T12:00:00").getTime();
@@ -20,6 +20,7 @@ function EmployeeCard({u,users,ptoRequests,canEdit,setEditing,setViewingId}) {
         <div style={{fontSize:14,fontWeight:700}}>{u.name}</div>
         <div style={{fontSize:11,color:"#888",fontFamily:"monospace"}}>@{u.username}</div>
         <div style={{marginTop:4}}><RBadge role={u.role}/></div>
+        {u.role==="construction"&&<div style={{fontSize:11,color:"#B75A17",marginTop:3}}>{u.constructionSubrole==="super"?`Supervisor de obra${(u.superProjectIds||[]).length?" · "+(u.superProjectIds||[]).map(id=>constructionProjects.find(p=>p.id===id)?.name).filter(Boolean).join(", "):""}`:"Construcción 1"}</div>}
       </div>
       {canEdit&&<button onClick={e=>{e.stopPropagation();setEditing({...u});}} style={{padding:"7px 14px",borderRadius:8,border:"0.5px solid rgba(0,0,0,0.15)",background:"#f5f5f5",color:"#333",fontSize:12,cursor:"pointer",fontWeight:500}}>Editar</button>}
     </div>
@@ -44,7 +45,7 @@ function EmployeeCard({u,users,ptoRequests,canEdit,setEditing,setViewingId}) {
   </div>;
 }
 
-export function AdminEmployeesSection({currentUser,role,users,ptoRequests,compWork,compRequests,allPropNames,propColorMap,updateUser,removeUser,addUser,onBack,onSwitch}) {
+export function AdminEmployeesSection({constructionProjects=[],currentUser,role,users,ptoRequests,compWork,compRequests,allPropNames,propColorMap,updateUser,removeUser,addUser,onBack,onSwitch}) {
   const canEdit = role==="admin";
   const [editing,setEditing] = useState(null);
   const [viewingId,setViewingId] = useState(null);
@@ -81,13 +82,13 @@ export function AdminEmployeesSection({currentUser,role,users,ptoRequests,compWo
             <span style={{fontSize:16,color:"#534AB7",display:"inline-block",transition:"transform 0.15s",transform:isOpen?"rotate(90deg)":"rotate(0deg)"}}>›</span>
           </div>
           {isOpen&&<div style={{marginTop:10}}>
-            {grouped[r].map(u=><EmployeeCard key={u.id} u={u} users={users} ptoRequests={ptoRequests} canEdit={canEdit} setEditing={setEditing} setViewingId={setViewingId}/>)}
+            {grouped[r].map(u=><EmployeeCard key={u.id} u={u} users={users} ptoRequests={ptoRequests} canEdit={canEdit} setEditing={setEditing} setViewingId={setViewingId} constructionProjects={constructionProjects}/>)}
           </div>}
         </div>;
       })}
     </div>
-    {canEdit && <EditSheet editing={editing} setEditing={setEditing} allPropNames={allPropNames} propColorMap={propColorMap} updateUser={updateUser} removeUser={removeUser} currentUserId={currentUser.id}/>}
+    {canEdit && <EditSheet editing={editing} setEditing={setEditing} allPropNames={allPropNames} propColorMap={propColorMap} updateUser={updateUser} removeUser={removeUser} currentUserId={currentUser.id} constructionProjects={constructionProjects}/>}
     {viewingId && <EmployeeDetailSheet role={role} viewingId={viewingId} setViewingId={setViewingId} setEditing={setEditing} users={users} ptoRequests={ptoRequests} compWork={compWork} compRequests={compRequests}/>}
-    {canEdit && adding && <AddEmployeeSheet allPropNames={allPropNames} propColorMap={propColorMap} addUser={addUser} onClose={()=>setAdding(false)}/>}
+    {canEdit && adding && <AddEmployeeSheet allPropNames={allPropNames} propColorMap={propColorMap} addUser={addUser} constructionProjects={constructionProjects} onClose={()=>setAdding(false)}/>}
   </div>;
 }

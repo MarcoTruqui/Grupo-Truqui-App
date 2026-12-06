@@ -316,6 +316,13 @@ window.addEventListener("load", function() {
 export function exportConstructionReport(projectName, dateFrom, dateTo, sections, subcontractors) {
   const title = sections.length === 1 ? `${SECTION_LABELS[sections[0].key]} — ${projectName}` : `Reporte — ${projectName}`;
   const body = sections.map(s => SECTION_BUILDERS[s.key](s.data, subcontractors)).join("");
+  openReportPage(title, pdfFilename(title, dateFrom, dateTo), buildTopHeader(projectName, dateFrom, dateTo) + body);
+}
+
+/* Shared report page (preview + Imprimir + Compartir/Descargar PDF), also used by the
+   purchasing PDFs. reportHtml is everything that goes inside #report; any element that
+   should appear in the shared PDF must carry class="blk". */
+export function openReportPage(title, filename, reportHtml) {
   const html = `<!DOCTYPE html>
 <html><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>${title}</title>
 <style>
@@ -338,10 +345,9 @@ body{font-family:-apple-system,sans-serif;color:#1a1a1a;padding:24px 24px 60px;b
   </div>
 </div>
 <div id="report">
-${buildTopHeader(projectName, dateFrom, dateTo)}
-${body}
+${reportHtml}
 </div>
-<script>var PDF_FILENAME = ${JSON.stringify(pdfFilename(title, dateFrom, dateTo))};</script>
+<script>var PDF_FILENAME = ${JSON.stringify(filename)};</script>
 <script>${SHARE_SCRIPT}</script>
 </body></html>`;
   const blob = new Blob([html], {type:"text/html"});

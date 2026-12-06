@@ -5,12 +5,14 @@ import { MachineryTab } from "./MachineryTab";
 import { PhotosTab } from "./PhotosTab";
 import { DocumentsTab } from "./DocumentsTab";
 import { SubcontractorsTab } from "./SubcontractorsTab";
+import { RequisTab } from "./RequisTab";
+import { constructionNeedsAttention, canAuthorizeRequi, requiStatus } from "../../lib/purchasingHelpers";
 import { ExportReportSheet } from "./ExportReportSheet";
 import { CONSTRUCTION_PHOTO_CATEGORIES } from "../../lib/constants";
 
-const TABS = [["headcount","👷","Personal"],["log","📋","Bitácora"],["machinery","🏗️","Horómetro Maquinaria"],["photos","📷","Fotos"],["docs","📐","Planos"],["subs","💰","Subcontratistas"]];
+const TABS = [["headcount","👷","Personal"],["log","📋","Bitácora"],["machinery","🏗️","Horómetro Maquinaria"],["photos","📷","Fotos"],["docs","📐","Planos"],["subs","💰","Subcontratistas"],["requis","🛒","Requis / Compras"]];
 
-export function ConstructionPortal({db, storage, currentUser, projects, headcount, dailyLogs, photos, documents, details, subcontractors, machines, machineLogs, addConstructionProject, updateConstructionProject, renamePhotoCategory, saveHeadcountEntry, removeHeadcountEntry, addDailyLog, removeDailyLog, addConstructionPhotos, removeConstructionPhoto, uploadConstructionDocument, removeConstructionDocument, addDetailPin, addDetailVersion, removeDetailPin, updateDetailLabel, addSubcontractor, updateSubcontractor, removeSubcontractor, addSubPayment, removeSubPayment, addConstructionMachine, startMachineUse, stopMachineUse, removeMachineLog, removeConstructionMachine, onSwitch}) {
+export function ConstructionPortal({db, storage, currentUser, projects, headcount, dailyLogs, photos, documents, details, subcontractors, machines, machineLogs, addConstructionProject, updateConstructionProject, renamePhotoCategory, saveHeadcountEntry, removeHeadcountEntry, addDailyLog, removeDailyLog, addConstructionPhotos, removeConstructionPhoto, uploadConstructionDocument, removeConstructionDocument, addDetailPin, addDetailVersion, removeDetailPin, updateDetailLabel, addSubcontractor, updateSubcontractor, removeSubcontractor, addSubPayment, removeSubPayment, addConstructionMachine, startMachineUse, stopMachineUse, removeMachineLog, removeConstructionMachine, purchaseMaterials = [], purchaseDraftItems = [], purchaseRequis = [], onSwitch}) {
   const [activeProjectId, setActiveProjectId] = useState(null);
   const [tab, setTab] = useState("headcount");
   const [menuOpen, setMenuOpen] = useState(false);
@@ -53,7 +55,7 @@ export function ConstructionPortal({db, storage, currentUser, projects, headcoun
             <div style={{display:"flex", alignItems:"center", justifyContent:"space-between"}}>
               <div>
                 <div className="task-title">{p.name}</div>
-                <div className="task-prop">{p.status === "completed" ? "Completado" : "Activo"}</div>
+                <div className="task-prop">{p.status === "completed" ? "Completado" : "Activo"}{purchaseRequis.some(r => r.projectId === p.id && requiStatus(r) === "pendingAuth" && canAuthorizeRequi(currentUser, p.id)) ? <span style={{marginLeft:8, background:"#8A6100", color:"#fff", fontSize:9, fontWeight:700, padding:"2px 6px", borderRadius:20}}>✍️ REQUI POR AUTORIZAR</span> : null}{purchaseRequis.some(r => r.projectId === p.id && constructionNeedsAttention(r)) ? <span style={{marginLeft:8, background:"#E87A30", color:"#fff", fontSize:9, fontWeight:700, padding:"2px 6px", borderRadius:20}}>🛒 REQUI ACTUALIZADA</span> : null}</div>
               </div>
               <div style={{color:"#E87A30", fontSize:22, fontWeight:300}}>›</div>
             </div>
@@ -86,6 +88,10 @@ export function ConstructionPortal({db, storage, currentUser, projects, headcoun
   const projectDetails = details.filter(det => det.projectId === activeProjectId);
   const projectSubs = subcontractors.filter(s => s.projectId === activeProjectId);
   const projectMachineLogs = machineLogs.filter(l => l.projectId === activeProjectId);
+  const projectDraftItems = purchaseDraftItems.filter(d => d.projectId === activeProjectId);
+  const projectRequis = purchaseRequis.filter(r => r.projectId === activeProjectId);
+  // Badge: Compras updates, plus requis waiting for this person's authorization.
+  const requiUpdates = projectRequis.filter(r => constructionNeedsAttention(r) || (requiStatus(r) === "pendingAuth" && canAuthorizeRequi(currentUser, r.projectId))).length;
   const currentTab = TABS.find(([k]) => k === tab) || TABS[0];
   const photoCategories = (activeProject.photoCategories && activeProject.photoCategories.length) ? activeProject.photoCategories : CONSTRUCTION_PHOTO_CATEGORIES;
 
@@ -103,6 +109,7 @@ export function ConstructionPortal({db, storage, currentUser, projects, headcoun
     <div onClick={() => setMenuOpen(true)} style={{flexShrink:0, background:"#fff", borderBottom:"0.5px solid rgba(0,0,0,0.08)", padding:"10px 16px", display:"flex", alignItems:"center", gap:10, cursor:"pointer"}}>
       <span style={{fontSize:20, lineHeight:1}}>☰</span>
       <span style={{fontSize:15, fontWeight:700, color:"#1a1a1a"}}>{currentTab[1]} {currentTab[2]}</span>
+      {tab !== "requis" && requiUpdates > 0 && <span style={{marginLeft:"auto", background:"#E87A30", color:"#fff", fontSize:10, fontWeight:700, padding:"1px 7px", borderRadius:20}}>🛒 {requiUpdates}</span>}
     </div>
 
     <div style={{flex:1, overflowY:"auto", padding:"16px 14px 32px", WebkitOverflowScrolling:"touch"}}>
@@ -111,6 +118,7 @@ export function ConstructionPortal({db, storage, currentUser, projects, headcoun
       {tab === "machinery" && <MachineryTab projectId={activeProjectId} machines={machines} logs={projectMachineLogs} addConstructionMachine={addConstructionMachine} startMachineUse={startMachineUse} stopMachineUse={stopMachineUse} removeMachineLog={removeMachineLog} removeConstructionMachine={removeConstructionMachine}/>}
       {tab === "photos" && <PhotosTab projectId={activeProjectId} currentUser={currentUser} storage={storage} db={db} photos={projectPhotos} photoCategories={photoCategories} updateConstructionProject={updateConstructionProject} renamePhotoCategory={renamePhotoCategory} addConstructionPhotos={addConstructionPhotos} removeConstructionPhoto={removeConstructionPhoto}/>}
       {tab === "docs" && <DocumentsTab projectId={activeProjectId} currentUser={currentUser} storage={storage} db={db} documents={projectDocs} details={projectDetails} uploadConstructionDocument={uploadConstructionDocument} removeConstructionDocument={removeConstructionDocument} addDetailPin={addDetailPin} addDetailVersion={addDetailVersion} removeDetailPin={removeDetailPin} updateDetailLabel={updateDetailLabel}/>}
+      {tab === "requis" && <RequisTab db={db} storage={storage} currentUser={currentUser} project={activeProject} materials={purchaseMaterials} draftItems={projectDraftItems} requis={projectRequis}/>}
       {tab === "subs" && <SubcontractorsTab projectId={activeProjectId} currentUser={currentUser} db={db} subcontractors={projectSubs} addSubcontractor={addSubcontractor} updateSubcontractor={updateSubcontractor} removeSubcontractor={removeSubcontractor} addSubPayment={addSubPayment} removeSubPayment={removeSubPayment}/>}
     </div>
 
@@ -121,6 +129,7 @@ export function ConstructionPortal({db, storage, currentUser, projects, headcoun
           <div key={k} onClick={() => { setTab(k); setMenuOpen(false); }} style={{display:"flex", alignItems:"center", gap:14, padding:"14px 16px", background:tab === k ? "#FDEEE3" : "transparent", cursor:"pointer"}}>
             <span style={{fontSize:22, width:28, textAlign:"center"}}>{icon}</span>
             <span style={{fontSize:15, fontWeight:tab === k ? 700 : 500, color:tab === k ? "#E87A30" : "#1a1a1a"}}>{l}</span>
+            {k === "requis" && requiUpdates > 0 && <span style={{background:"#E87A30", color:"#fff", fontSize:10, fontWeight:700, padding:"1px 7px", borderRadius:20}}>{requiUpdates}</span>}
             {tab === k && <span style={{marginLeft:"auto", color:"#E87A30"}}>✓</span>}
           </div>
         ))}

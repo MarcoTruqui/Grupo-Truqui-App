@@ -31,6 +31,8 @@ import { PortalSelector } from "./components/PortalSelector";
 import { AdminPortal } from "./components/admin/AdminPortal";
 import { CleaningPortal } from "./components/cleaning/CleaningPortal";
 import { ConstructionPortal } from "./components/construction/ConstructionPortal";
+import { ComprasPortal } from "./components/purchasing/ComprasPortal";
+import { comprasNeedsAttention } from "./lib/purchasingHelpers";
 import { Av } from "./components/shared/Avatar";
 import { RBadge, PBadge, SBadge, AutoCleaningBadge } from "./components/shared/Badges";
 import { SearchBar } from "./components/shared/SearchBar";
@@ -89,6 +91,10 @@ function App() {
   const [constructionSubcontractors, setConstructionSubcontractors] = useState([]);
   const [constructionMachines, setConstructionMachines] = useState([]);
   const [constructionMachineLogs, setConstructionMachineLogs] = useState([]);
+  const [purchaseMaterials, setPurchaseMaterials] = useState([]);
+  const [purchaseProviders, setPurchaseProviders] = useState([]);
+  const [purchaseDraftItems, setPurchaseDraftItems] = useState([]);
+  const [purchaseRequis, setPurchaseRequis] = useState([]);
   const [ptoLastSeen, setPtoLastSeen] = useState(() => localStorage.getItem(`pto_seen_${currentUser?.id}`) || "");
   const [compLastSeen, setCompLastSeen] = useState(() => localStorage.getItem(`comp_seen_${currentUser?.id}`) || "");
 
@@ -155,7 +161,11 @@ function App() {
     const u14 = db.collection("constructionDetails").onSnapshot(s => setConstructionDetails(s.docs.map(d => ({id:d.id, ...d.data()}))));
     const u15 = db.collection("constructionMachines").onSnapshot(s => setConstructionMachines(s.docs.map(d => ({id:d.id, ...d.data()}))));
     const u16 = db.collection("constructionMachineLogs").onSnapshot(s => setConstructionMachineLogs(s.docs.map(d => ({id:d.id, ...d.data()}))));
-    return () => { u1(); u2(); u3(); u4(); u5(); u6(); u7(); u8(); u9(); u10(); u11(); u12(); u13(); u14(); u15(); u16(); };
+    const u17 = db.collection("purchaseMaterials").onSnapshot(s => setPurchaseMaterials(s.docs.map(d => ({id:d.id, ...d.data()}))));
+    const u18 = db.collection("purchaseProviders").onSnapshot(s => setPurchaseProviders(s.docs.map(d => ({id:d.id, ...d.data()}))));
+    const u19 = db.collection("purchaseDraftItems").onSnapshot(s => setPurchaseDraftItems(s.docs.map(d => ({id:d.id, ...d.data()}))));
+    const u20 = db.collection("purchaseRequis").onSnapshot(s => setPurchaseRequis(s.docs.map(d => ({id:d.id, ...d.data()}))));
+    return () => { u1(); u2(); u3(); u4(); u5(); u6(); u7(); u8(); u9(); u10(); u11(); u12(); u13(); u14(); u15(); u16(); u17(); u18(); u19(); u20(); };
   }, [authUser]);
 
   const SHEET_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vSWaU6yrlhxjuejbroYlkzTYUKOTbhxzE1URtlJgKwB_t65aemd_M6neZ7euOxJ09lzoNcZ5Dt2g4Yq/pub?gid=311856994\x26single=true\x26output=csv";
@@ -223,7 +233,9 @@ function App() {
   // Contador gets a read-only, stats-only view of the Limpieza portal (no logging/cleaning).
   const canCleaningStatsOnly = role === "contador";
   // HR-only roles normally skip the portal picker — unless they have a second portal to pick.
-  const hasExtraPortal = canConstruction || canCleaningStatsOnly;
+  // Compras portal: purchasing role + admin.
+  const canCompras = ["purchasing","admin"].includes(role);
+  const hasExtraPortal = canConstruction || canCleaningStatsOnly || canCompras;
 
   const allPropNames = properties.map(p => p.name);
   const userAssignedProps = currentUser?.properties || [];
@@ -323,15 +335,16 @@ function App() {
   </div>;
 
   // Safety net: never render a portal this role isn't allowed into, whatever the state says.
-  const allowedPortals = {maintenance:!HR_ONLY_ROLES.includes(role), admin:true, cleaning:canLogCleaning || canCleaningStatsOnly, construction:canConstruction};
+  const allowedPortals = {maintenance:!HR_ONLY_ROLES.includes(role), admin:true, cleaning:canLogCleaning || canCleaningStatsOnly, construction:canConstruction, compras:canCompras};
   if (portal && !allowedPortals[portal]) { setPortal(null); return null; }
   if (!portal) {
     if (!hasExtraPortal && HR_ONLY_ROLES.includes(role)) { setPortal("admin"); return null; }
-    return <PortalSelector user={currentUser} onSelect={setPortal} canCleaning={canLogCleaning || canCleaningStatsOnly} canConstruction={canConstruction} showMaintenance={!HR_ONLY_ROLES.includes(role)}/>;
+    return <PortalSelector user={currentUser} onSelect={setPortal} canCleaning={canLogCleaning || canCleaningStatsOnly} canConstruction={canConstruction} canCompras={canCompras} comprasBadge={canCompras ? purchaseRequis.filter(comprasNeedsAttention).length : 0} showMaintenance={!HR_ONLY_ROLES.includes(role)}/>;
   }
-  if (portal === "admin") return <AdminPortal currentUser={currentUser} role={role} users={users} ptoRequests={ptoRequests} compWork={compWork} compRequests={compRequests} db={db} onSwitch={(!HR_ONLY_ROLES.includes(role) || hasExtraPortal) ? ()=>setPortal(null) : null} onMarkSeen={markPTOSeen} ptoLastSeen={ptoLastSeen} onMarkCompSeen={markCompSeen} compLastSeen={compLastSeen} allPropNames={allPropNames} propColorMap={propColorMap} updateUser={updateUser} removeUser={removeUser} addUser={addUser}/>;
+  if (portal === "admin") return <AdminPortal constructionProjects={constructionProjects} currentUser={currentUser} role={role} users={users} ptoRequests={ptoRequests} compWork={compWork} compRequests={compRequests} db={db} onSwitch={(!HR_ONLY_ROLES.includes(role) || hasExtraPortal) ? ()=>setPortal(null) : null} onMarkSeen={markPTOSeen} ptoLastSeen={ptoLastSeen} onMarkCompSeen={markCompSeen} compLastSeen={compLastSeen} allPropNames={allPropNames} propColorMap={propColorMap} updateUser={updateUser} removeUser={removeUser} addUser={addUser}/>;
   if (portal === "cleaning") return <CleaningPortal db={db} currentUser={currentUser} role={role} allPropNames={allPropNames} propColorMap={propColorMap} users={users} cleanings={cleanings} bookings={bookings} bookingsLoaded={bookingsLoaded} startOrJoinCleaning={startOrJoinCleaning} setItemStatus={setItemStatus} joinCleaningWorker={joinCleaningWorker} removeCleaningWorker={removeCleaningWorker} signCleaningWorker={signCleaningWorker} cancelCleaning={cancelCleaning} addCleaningComment={addCleaningComment} onSwitch={()=>setPortal(null)}/>;
-  if (portal === "construction") return <ConstructionPortal db={db} storage={storage} currentUser={currentUser} projects={constructionProjects} headcount={constructionHeadcount} dailyLogs={constructionDailyLogs} photos={constructionPhotos} documents={constructionDocuments} details={constructionDetails} subcontractors={constructionSubcontractors} machines={constructionMachines} machineLogs={constructionMachineLogs} addConstructionProject={addConstructionProject} updateConstructionProject={updateConstructionProject} renamePhotoCategory={renamePhotoCategory} saveHeadcountEntry={saveHeadcountEntry} removeHeadcountEntry={removeHeadcountEntry} addDailyLog={addDailyLog} removeDailyLog={removeDailyLog} addConstructionPhotos={addConstructionPhotos} removeConstructionPhoto={removeConstructionPhoto} uploadConstructionDocument={uploadConstructionDocument} removeConstructionDocument={removeConstructionDocument} addDetailPin={addDetailPin} addDetailVersion={addDetailVersion} removeDetailPin={removeDetailPin} updateDetailLabel={updateDetailLabel} addSubcontractor={addSubcontractor} updateSubcontractor={updateSubcontractor} removeSubcontractor={removeSubcontractor} addSubPayment={addSubPayment} removeSubPayment={removeSubPayment} addConstructionMachine={addConstructionMachine} startMachineUse={startMachineUse} stopMachineUse={stopMachineUse} removeMachineLog={removeMachineLog} removeConstructionMachine={removeConstructionMachine} onSwitch={()=>setPortal(null)}/>;
+  if (portal === "construction") return <ConstructionPortal db={db} storage={storage} currentUser={currentUser} projects={constructionProjects} headcount={constructionHeadcount} dailyLogs={constructionDailyLogs} photos={constructionPhotos} documents={constructionDocuments} details={constructionDetails} subcontractors={constructionSubcontractors} machines={constructionMachines} machineLogs={constructionMachineLogs} addConstructionProject={addConstructionProject} updateConstructionProject={updateConstructionProject} renamePhotoCategory={renamePhotoCategory} saveHeadcountEntry={saveHeadcountEntry} removeHeadcountEntry={removeHeadcountEntry} addDailyLog={addDailyLog} removeDailyLog={removeDailyLog} addConstructionPhotos={addConstructionPhotos} removeConstructionPhoto={removeConstructionPhoto} uploadConstructionDocument={uploadConstructionDocument} removeConstructionDocument={removeConstructionDocument} addDetailPin={addDetailPin} addDetailVersion={addDetailVersion} removeDetailPin={removeDetailPin} updateDetailLabel={updateDetailLabel} addSubcontractor={addSubcontractor} updateSubcontractor={updateSubcontractor} removeSubcontractor={removeSubcontractor} addSubPayment={addSubPayment} removeSubPayment={removeSubPayment} addConstructionMachine={addConstructionMachine} startMachineUse={startMachineUse} stopMachineUse={stopMachineUse} removeMachineLog={removeMachineLog} removeConstructionMachine={removeConstructionMachine} purchaseMaterials={purchaseMaterials} purchaseDraftItems={purchaseDraftItems} purchaseRequis={purchaseRequis} onSwitch={()=>setPortal(null)}/>;
+  if (portal === "compras") return <ComprasPortal db={db} storage={storage} currentUser={currentUser} projects={constructionProjects} requis={purchaseRequis} providers={purchaseProviders} onSwitch={()=>setPortal(null)}/>;
 
   const todayStr = todayISO();
   const todayTasks = visibleTasks.filter(t => t.createdAt && t.createdAt.slice(0, 10) === todayStr);

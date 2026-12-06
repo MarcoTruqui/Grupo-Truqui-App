@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { ROLE_META, COLOR_FRAMES } from "../../lib/constants";
 import { todayISO } from "../../lib/dateHelpers";
+import { ConstructionSubroleField } from "./ConstructionSubroleField";
 
-export function AddEmployeeSheet({allPropNames, propColorMap, addUser, onClose}) {
+export function AddEmployeeSheet({allPropNames, propColorMap, addUser, onClose, constructionProjects = []}) {
   const [name, setName] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -10,6 +11,7 @@ export function AddEmployeeSheet({allPropNames, propColorMap, addUser, onClose})
   const [role, setRole] = useState("maintenance");
   const [properties, setProperties] = useState([]);
   const [hireDate, setHireDate] = useState(todayISO());
+  const [sub, setSub] = useState({constructionSubrole:"worker", superProjectIds:[]});
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -20,7 +22,7 @@ export function AddEmployeeSheet({allPropNames, propColorMap, addUser, onClose})
     setSaving(true);
     setError("");
     try {
-      await addUser({name:name.trim(), username:username.trim(), password, role, properties, hireDate});
+      await addUser({name:name.trim(), username:username.trim(), password, role, properties, hireDate, ...(role === "construction" ? sub : {})});
       onClose();
     } catch (e) {
       setError(e.message);
@@ -52,6 +54,7 @@ export function AddEmployeeSheet({allPropNames, propColorMap, addUser, onClose})
             })}
           </div>
         </div>
+        {role === "construction" && <ConstructionSubroleField subrole={sub.constructionSubrole} superProjectIds={sub.superProjectIds} projects={constructionProjects} onChange={patch => setSub(patch)}/>}
         <div className="field">
           <label>Propiedades asignadas</label>
           <div style={{display:"flex", flexWrap:"wrap", gap:8}}>

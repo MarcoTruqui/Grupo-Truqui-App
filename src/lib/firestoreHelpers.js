@@ -435,6 +435,7 @@ export async function addUser(db, data) {
     await db.collection("users").add({
       name:data.name, username, role:data.role, properties:data.properties || [],
       email, hireDate:data.hireDate || todayISO(),
+      ...(data.role === "construction" ? {constructionSubrole:data.constructionSubrole || "worker", superProjectIds:data.superProjectIds || []} : {}),
       createdAt:new Date().toISOString()
     });
   } catch (e) {

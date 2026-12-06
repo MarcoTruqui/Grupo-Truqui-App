@@ -1,11 +1,12 @@
 import { ROLE_META, COLOR_FRAMES } from "../../lib/constants";
+import { ConstructionSubroleField } from "./ConstructionSubroleField";
 import { getVacationDaysBySeniority, getCurrentAnniversaryYear } from "../../lib/firestoreHelpers";
 
 /* Deleting only removes the profile doc: the person's Firebase login still exists (it can't be
    deleted from the browser), but without a profile they get "Perfil de usuario no encontrado"
    and can't use the app. Past vacation/extra-day/cleaning records keep their own copy of the
    name, so history stays readable. */
-export function EditSheet({editing,setEditing,allPropNames,propColorMap,updateUser,removeUser,currentUserId}) {
+export function EditSheet({editing,setEditing,allPropNames,propColorMap,updateUser,removeUser,currentUserId,constructionProjects=[]}) {
   if(!editing) return null;
   const isSelf = editing.id===currentUserId;
   async function handleDelete(){
@@ -29,6 +30,7 @@ export function EditSheet({editing,setEditing,allPropNames,propColorMap,updateUs
             })}
           </div>
         </div>
+        {editing.role==="construction"&&<ConstructionSubroleField subrole={editing.constructionSubrole} superProjectIds={editing.superProjectIds} projects={constructionProjects} onChange={patch=>setEditing(u=>({...u,...patch}))}/>}
         <div className="field">
           <label>Propiedades asignadas</label>
           <div style={{display:"flex",flexWrap:"wrap",gap:8}}>
@@ -118,6 +120,9 @@ export function EditSheet({editing,setEditing,allPropNames,propColorMap,updateUs
           <button className="btn-primary" onClick={()=>{
             const curYr=getCurrentAnniversaryYear(editing.hireDate||"2020-01-01");
             const patch={name:editing.name,username:editing.username,role:editing.role,properties:editing.properties||[],hireDate:editing.hireDate||"2020-01-01",vacationUsedCarryover:editing.vacationUsedCarryover||0,vacationBorrowed:editing.vacationBorrowed||0,compEarnedCarryover:editing.compEarnedCarryover||0,carryoverYearsCompleted:curYr};
+            // Construction sub-role (Construcción 1 / Supervisor de obra + supervised projects).
+            patch.constructionSubrole=editing.role==="construction"?(editing.constructionSubrole==="super"?"super":"worker"):null;
+            patch.superProjectIds=editing.role==="construction"&&editing.constructionSubrole==="super"?(editing.superProjectIds||[]):[];
             if(editing.vacationDaysOverride!=null) patch.vacationDaysOverride=editing.vacationDaysOverride;
             else patch.vacationDaysOverride=null;
             updateUser(editing.id,patch);

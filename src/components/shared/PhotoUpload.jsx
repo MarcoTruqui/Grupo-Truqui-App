@@ -1,6 +1,6 @@
 import { useRef } from "react";
 
-export function PhotoUpload({photos, setPhotos}) {
+export function PhotoUpload({photos, setPhotos, maxWidth = 800, quality = 0.6, captionPlaceholder = "Descripción (ej. Cotización — $800)"}) {
   const fileRef = useRef();
   const camRef = useRef();
 
@@ -11,12 +11,12 @@ export function PhotoUpload({photos, setPhotos}) {
         const img = new Image();
         img.onload = () => {
           let w = img.width, h = img.height;
-          const mx = 800;
+          const mx = maxWidth;
           if (w > mx) { h = Math.round(h * (mx / w)); w = mx; }
           const c = document.createElement("canvas");
           c.width = w; c.height = h;
           c.getContext("2d").drawImage(img, 0, 0, w, h);
-          const thumb = c.toDataURL("image/jpeg", 0.6);
+          const thumb = c.toDataURL("image/jpeg", quality);
           setPhotos(ps => [...ps, {name:f.name, url:thumb, caption:""}]);
         };
         img.src = ev.target.result;
@@ -35,7 +35,7 @@ export function PhotoUpload({photos, setPhotos}) {
         </div>
         <div style={{flex:1, minWidth:0}}>
           <div style={{fontSize:11, color:"#888", marginBottom:3, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap"}}>{p.name}</div>
-          <input className="caption-input" value={p.caption || ""} onChange={e => { const v = e.target.value; setPhotos(ps => ps.map((x, j) => j === i ? {...x, caption:v} : x)); }} placeholder="Descripción (ej. Cotización — $800)"/>
+          <input className="caption-input" value={p.caption || ""} onChange={e => { const v = e.target.value; setPhotos(ps => ps.map((x, j) => j === i ? {...x, caption:v} : x)); }} placeholder={captionPlaceholder}/>
         </div>
       </div>)}
     </div>}

@@ -10,7 +10,7 @@ const EMPTY = {materialId:"", name:"", unit:"PZA", qty:"", notes:"", neededBy:""
    materials usually belongs to the same work area),
    what it's for, and the date it's needed by. Used for the shopping list and
    when editing a requi that Compras hasn't touched yet. */
-export function RequiLineForm({db, currentUser, materials, initial, submitLabel, onSubmit, onCancel}) {
+export function RequiLineForm({db, currentUser, materials, initial, submitLabel, onSubmit, onCancel, wide = false}) {
   const [line, setLine] = useState({...EMPTY, ...(initial || {}), qty:initial?.qty ?? ""});
   const [addingMaterial, setAddingMaterial] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -36,11 +36,14 @@ export function RequiLineForm({db, currentUser, materials, initial, submitLabel,
   }
 
   return <div>
+    <div style={wide ? {display:"grid", gridTemplateColumns:"1fr 1fr 1fr", columnGap:12, alignItems:"end"} : undefined}>
+    <div style={wide ? {gridColumn:"span 2", alignSelf:"start"} : undefined}>
     <MaterialPicker materials={materials} value={line.name} autoFocus={!!initial}
       onType={t => setLine(l => ({...l, name:t, materialId:""}))}
       onPick={pick} onAddNew={text => setAddingMaterial(text)}/>
     {line.name.trim() && !materialOk && <div style={{fontSize:11, color:"#B45309", marginTop:-6, marginBottom:10}}>Elige un material de la lista o agrégalo con "+ Nuevo".</div>}
-    <div style={{display:"flex", gap:10}}>
+    </div>
+    <div style={{display:"flex", gap:10, ...(wide ? {alignSelf:"start", paddingTop:8} : {})}}>
       <div className="field" style={{flex:1, marginBottom:12}}><label>Cantidad</label>
         <input type="number" inputMode="decimal" min="0" step="any" value={line.qty} onChange={e => setLine(l => ({...l, qty:e.target.value}))} placeholder="0"/>
       </div>
@@ -67,6 +70,7 @@ export function RequiLineForm({db, currentUser, materials, initial, submitLabel,
     </div>
     <div className="field" style={{marginBottom:14}}><label>Se necesita para</label>
       <input type="date" value={line.neededBy} onChange={e => setLine(l => ({...l, neededBy:e.target.value}))}/>
+    </div>
     </div>
     <div className="btn-row">
       {onCancel && <button className="btn-secondary" style={{padding:11, fontSize:14}} onClick={onCancel}>Cancelar</button>}

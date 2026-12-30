@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { SignatureBox } from "./SignatureBox";
+import { useIsDesktop } from "../../lib/useIsDesktop";
 import { BUYER_COMPANIES } from "../../lib/purchasingData";
 import { createOcDoc, fmtMoney } from "../../lib/purchasingHelpers";
 
@@ -12,6 +13,7 @@ export function CreateOcSheet({db, storage, currentUser, requi, group, onClose})
   const [company, setCompany] = useState("");
   const [signatureUrl, setSignatureUrl] = useState(currentUser.signatureUrl || "");
   const [creating, setCreating] = useState(false);
+  const isDesktop = useIsDesktop();
   const missingPrice = group.items.some(it => it.unitPrice == null);
   const valid = company && signatureUrl && !missingPrice;
 
@@ -25,13 +27,15 @@ export function CreateOcSheet({db, storage, currentUser, requi, group, onClose})
   }
 
   return <div className="modal-overlay" onClick={() => onClose(false)} style={{zIndex:10001}}>
-    <div className="modal-sheet" onClick={e => e.stopPropagation()}>
+    <div className="modal-sheet wide-sheet mid" onClick={e => e.stopPropagation()}>
       <div className="modal-handle"/>
       <div className="modal-sheet-scroll" style={{paddingBottom:20}}>
         <div className="modal-title">Crear orden de compra {group.ocNumber}</div>
         <div className="modal-sub" style={{marginBottom:12}}>{group.providerName} · {group.items.length} material{group.items.length === 1 ? "" : "es"} · {fmtMoney(group.total)} con IVA</div>
         {missingPrice && <div style={{fontSize:12, color:"#A32D2D", background:"#FCEBEB", borderRadius:10, padding:"8px 12px", marginBottom:12}}>Hay materiales sin precio en esta orden. Captura los precios y guarda antes de crearla.</div>}
 
+        <div style={isDesktop ? {display:"grid", gridTemplateColumns:"1fr 1fr", gap:20} : undefined}>
+        <div>
         <div className="section-label">Empresa que compra</div>
         {BUYER_COMPANIES.map(c => {
           const sel = company === c.code;
@@ -45,8 +49,12 @@ export function CreateOcSheet({db, storage, currentUser, requi, group, onClose})
           </div>;
         })}
 
-        <div className="section-label" style={{marginTop:16}}>Firma</div>
+        </div>
+        <div>
+        <div className="section-label" style={{marginTop:isDesktop ? 4 : 16}}>Firma</div>
         <SignatureBox db={db} storage={storage} currentUser={currentUser} signatureUrl={signatureUrl} setSignatureUrl={setSignatureUrl} color={T}/>
+        </div>
+        </div>
       </div>
       <div className="modal-sheet-bottom">
         <div className="btn-row">

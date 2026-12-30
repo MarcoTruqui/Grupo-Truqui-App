@@ -3,6 +3,8 @@ import { StatusChip } from "./StatusChip";
 import { ProviderSheet } from "./ProviderSheet";
 import { CreateOcSheet } from "./CreateOcSheet";
 import { SignatureStamp } from "./SignatureBox";
+import { ComprasItemsTable } from "./ComprasItemsTable";
+import { useIsDesktop } from "../../lib/useIsDesktop";
 import { requiStatus, itemStatus, REQUI_STATUS, ITEM_STATUS, fmtDay, fmtDateTime, fmtMoney, lineSubtotal, totalsOf, ocGroups, saveComprasRequi, markRequiSeen, comprasNeedsAttention, ocDocOf, cancelOcDoc, partidaLabel } from "../../lib/purchasingHelpers";
 import { exportRequiPDF } from "../../lib/purchasingExportPDF";
 
@@ -27,6 +29,7 @@ export function ComprasRequiSheet({db, storage, currentUser, requi, providers, a
   const [bulkProvider, setBulkProvider] = useState("");
   const [resync, setResync] = useState(false);
   const [creatingOc, setCreatingOc] = useState(null);
+  const isDesktop = useIsDesktop();
 
   useEffect(() => {
     if (comprasNeedsAttention(requi)) markRequiSeen(db, requi.id, "compras");
@@ -59,6 +62,9 @@ export function ComprasRequiSheet({db, storage, currentUser, requi, providers, a
     const p = providers.find(x => x.id === providerId);
     const cur = get(items.find(i => i.id === id));
     setEdit(id, {providerId:providerId, providerName:p ? p.name : "", ...(providerId ? {} : {purchased:false}), ...(cur.ocManual ? {} : {ocNumber:""})});
+  }
+  function backToAuto(it) {
+    setEdit(it.id, {ocManual:false, ocNumber:get(it).providerId === it.providerId && !it.ocManual ? (it.ocNumber || "") : ""});
   }
   function applyBulk(providerId) {
     if (providerId === "__new") { setNewProviderFor("__bulk"); return; }
@@ -108,14 +114,79 @@ export function ComprasRequiSheet({db, storage, currentUser, requi, providers, a
     onClose();
   }
 
+  /* The same blocks are used on both layouts: stacked on phones, table + side column on computers. */
+  const stampsBlock = requi.authStatus && <div style={{display:"flex", gap:8, marginBottom:12}}>
+          <SignatureStamp label="Elaboró" name={requi.createdBy} at={fmtDateTime(requi.createdAt)} url={requi.createdSignatureUrl}/>
+          <SignatureStamp label="Autorizó" name={requi.authorizedBy} at={fmtDateTime(requi.authorizedAt)} url={requi.authSignatureUrl}/>
+        </div>;
+  const cancelledNote = readOnly && <div style={{fontSize:12, color:"#A32D2D", background:"#FCEBEB", borderRadius:10, padding:"8px 12px", marginBottom:12}}>Cancelada por {requi.cancelledBy} · {fmtDateTime(requi.cancelledAt)}</div>;
+  const bulkBlock = !readOnly && items.some(it => !get(it).providerId) && <div className="field" style={isDesktop ? {marginBottom:10, display:"flex", alignItems:"center", gap:10} : {marginBottom:12}}>
+          <label style={isDesktop ? {margin:0, whiteSpace:"nowrap"} : undefined}>Asignar proveedor a los que no tienen</label>
+          <select value={bulkProvider} onChange={e => applyBulk(e.target.value)} style={isDesktop ? {width:260, padding:"7px 10px", fontSize:13} : undefined}>
+            <option value="">Elegir…</option>
+            {sortedProviders.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+            <option value="__new">+ Nuevo proveedor…</option>
+          </select>
+        </div>;
+  const totalsBlock = <div style={{background:"#E6F7F8", borderRadius:12, padding:"10px 14px", fontSize:13, marginTop:6}}>
+          <div style={{display:"flex", justifyContent:"space-between"}}><span style={{color:"#555"}}>Subtotal</span><span>{fmtMoney(totals.subtotal)}</span></div>
+          <div style={{display:"flex", justifyContent:"space-between"}}><span style={{color:"#555"}}>IVA 16%</span><span>{fmtMoney(totals.iva)}</span></div>
+          <div style={{display:"flex", justifyContent:"space-between", fontWeight:800, fontSize:15, marginTop:4, borderTop:"1px solid #BFE3E6", paddingTop:4}}><span>Total</span><span>{fmtMoney(totals.total)}</span></div>
+        </div>;
+  const ocBlock = ocGroups(requi).filter(g => g.ocNumber).length > 0 && <div style={{marginTop:16}}>
+          <div className="section-label">Órdenes de compra</div>
+          {ocGroups(requi).filter(g => g.ocNumber).map(g => {
+            const doc = ocDocOf(requi, g.ocNumber);
+            const smallBtn = {background:"#f5f5f5", border:"0.5px solid rgba(0,0,0,0.12)", borderRadius:8, padding:"6px 10px", fontSize:12, cursor:"pointer", whiteSpace:"nowrap"};
+            return <div key={g.key} style={{padding:"10px 12px", border:`${doc ? 1.5 : 0.5}px solid ${doc ? "#9ED8DC" : "rgba(0,0,0,0.1)"}`, borderRadius:10, marginBottom:8, background:doc ? "#F4FBFB" : "#fff"}}>
+              <div style={{display:"flex", alignItems:"center", justifyContent:"space-between", gap:8}}>
+                <div style={{minWidth:0}}>
+                  <div style={{fontSize:13, fontWeight:800, color:T}}>{g.ocNumber} {doc
+                    ? <span style={{fontSize:10, fontWeight:700, background:"#E1F5EE", color:"#137A5A", padding:"2px 7px", borderRadius:20, marginLeft:4}}>✓ Firmada · {doc.company.code}</span>
+                    : <span style={{fontSize:10, fontWeight:700, background:"#F1F1F4", color:"#666", padding:"2px 7px", borderRadius:20, marginLeft:4}}>Borrador</span>}</div>
+                  <div style={{fontSize:12, color:"#555"}}>{g.providerName} · {g.items.length} material{g.items.length === 1 ? "" : "es"} · {fmtMoney(g.total)}</div>
+                  {doc && <div style={{fontSize:11, color:"#888", marginTop:2}}>Firmó {doc.signedBy} · {fmtDateTime(doc.signedAt)}</div>}
+                </div>
+                <button onClick={() => exportRequiPDF(requi, {mode:"compras", providers, ocKey:g.key})} style={smallBtn}>📄 PDF</button>
+              </div>
+              {!readOnly && <div style={{display:"flex", gap:8, marginTop:8}}>
+                {!doc && <button onClick={() => startCreateOc(g)} style={{flex:1, background:T, color:"#fff", border:"none", borderRadius:8, padding:"8px 10px", fontSize:13, fontWeight:700, cursor:"pointer"}}>✍️ Crear orden de compra</button>}
+                {doc && <button onClick={() => handleCancelOc(g)} style={{...smallBtn, color:"#A32D2D", background:"#FCEBEB", border:"1px solid #F09595"}}>Cancelar OC</button>}
+              </div>}
+            </div>;
+          })}
+          {dirty && <div style={{fontSize:11, color:"#B45309"}}>Guarda los cambios para actualizar las órdenes de compra.</div>}
+        </div>;
+
   return <div className="modal-overlay" onClick={handleClose}>
-    <div className="modal-sheet" onClick={e => e.stopPropagation()}>
+    <div className="modal-sheet wide-sheet" onClick={e => e.stopPropagation()}>
       <div className="modal-handle"/>
       <div className="modal-sheet-scroll" style={{paddingBottom:20}}>
         <div style={{display:"flex", justifyContent:"space-between", alignItems:"center"}}>
-          <div className="modal-title">{requi.code}</div>
+          {isDesktop
+            ? <div style={{display:"flex", alignItems:"baseline", gap:14, flexWrap:"wrap"}}>
+                <div className="modal-title" style={{marginBottom:0}}>{requi.code} · {requi.projectName}</div>
+                <div style={{fontSize:12, color:"#777"}}>
+                  Enviada por {requi.createdBy} · {fmtDateTime(requi.createdAt)}
+                  {requi.editedAt && <span style={{color:"#B75A17"}}> · Modificada por {requi.editedBy} {fmtDateTime(requi.editedAt)}</span>}
+                  {requi.comprasUpdatedAt && ` · Guardado por ${requi.comprasUpdatedBy} ${fmtDateTime(requi.comprasUpdatedAt)}`}
+                </div>
+              </div>
+            : <div className="modal-title">{requi.code}</div>}
           <StatusChip meta={REQUI_STATUS[st]}/>
         </div>
+        {isDesktop ? <div className="desk-split" style={{marginTop:10}}>
+          <div style={{minWidth:0}}>
+            {cancelledNote}
+            {bulkBlock}
+            <ComprasItemsTable requi={requi} items={items} get={get} setEdit={setEdit} chooseProvider={chooseProvider} backToAuto={backToAuto} sortedProviders={sortedProviders} readOnly={readOnly}/>
+          </div>
+          <div className="desk-side">
+            {totalsBlock}
+            {ocBlock}
+            {stampsBlock && <div style={{marginTop:16}}>{stampsBlock}</div>}
+          </div>
+        </div> : <>
         <div style={{background:"#f6f6f6", borderRadius:12, padding:"10px 12px", margin:"8px 0 14px", fontSize:13, lineHeight:1.6}}>
           <div><span style={{color:"#888"}}>Proyecto:</span> <strong>{requi.projectName}</strong></div>
           <div><span style={{color:"#888"}}>Enviada por:</span> {requi.createdBy}</div>
@@ -123,20 +194,10 @@ export function ComprasRequiSheet({db, storage, currentUser, requi, providers, a
           {requi.editedAt && <div style={{fontSize:11, color:"#B75A17"}}>Modificada por {requi.editedBy} · {fmtDateTime(requi.editedAt)}</div>}
           {requi.comprasUpdatedAt && <div style={{fontSize:11, color:"#888"}}>Último guardado de Compras: {requi.comprasUpdatedBy} · {fmtDateTime(requi.comprasUpdatedAt)}</div>}
         </div>
-        {requi.authStatus && <div style={{display:"flex", gap:8, marginBottom:12}}>
-          <SignatureStamp label="Elaboró" name={requi.createdBy} at={fmtDateTime(requi.createdAt)} url={requi.createdSignatureUrl}/>
-          <SignatureStamp label="Autorizó" name={requi.authorizedBy} at={fmtDateTime(requi.authorizedAt)} url={requi.authSignatureUrl}/>
-        </div>}
-        {readOnly && <div style={{fontSize:12, color:"#A32D2D", background:"#FCEBEB", borderRadius:10, padding:"8px 12px", marginBottom:12}}>Cancelada por {requi.cancelledBy} · {fmtDateTime(requi.cancelledAt)}</div>}
+        {stampsBlock}
+        {cancelledNote}
 
-        {!readOnly && items.some(it => !get(it).providerId) && <div className="field" style={{marginBottom:12}}>
-          <label>Asignar proveedor a los que no tienen</label>
-          <select value={bulkProvider} onChange={e => applyBulk(e.target.value)}>
-            <option value="">Elegir…</option>
-            {sortedProviders.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-            <option value="__new">+ Nuevo proveedor…</option>
-          </select>
-        </div>}
+        {bulkBlock}
 
         {items.map(it => {
           const e = get(it);
@@ -178,7 +239,7 @@ export function ComprasRequiSheet({db, storage, currentUser, requi, providers, a
               <div className="field" style={{marginBottom:8}}>
                 <label style={{display:"flex", justifyContent:"space-between"}}>
                   <span>Orden de compra {e.ocManual ? <span style={{color:"#B75A17", textTransform:"none", letterSpacing:0}}>· manual</span> : <span style={{color:"#aaa", textTransform:"none", letterSpacing:0}}>· automática</span>}</span>
-                  {e.ocManual && <span onClick={() => setEdit(it.id, {ocManual:false, ocNumber:e.providerId === it.providerId && !it.ocManual ? (it.ocNumber || "") : ""})} style={{color:T, cursor:"pointer", textTransform:"none", letterSpacing:0}}>Volver a automática</span>}
+                  {e.ocManual && <span onClick={() => backToAuto(it)} style={{color:T, cursor:"pointer", textTransform:"none", letterSpacing:0}}>Volver a automática</span>}
                 </label>
                 <input value={e.ocNumber} disabled={!e.providerId} onChange={ev => { const v = ev.target.value.toUpperCase(); setEdit(it.id, {ocNumber:v, ocManual:v.trim() !== ""}); }}
                   placeholder={e.providerId ? "Automática (se asigna al guardar)" : "Asigna proveedor primero"} style={{padding:"9px 10px", fontSize:14, ...(e.ocManual ? {borderColor:"#F0B584", background:"#FFF8F2"} : {})}}/>
@@ -203,36 +264,10 @@ export function ComprasRequiSheet({db, storage, currentUser, requi, providers, a
           </div>;
         })}
 
-        <div style={{background:"#E6F7F8", borderRadius:12, padding:"10px 14px", fontSize:13, marginTop:6}}>
-          <div style={{display:"flex", justifyContent:"space-between"}}><span style={{color:"#555"}}>Subtotal</span><span>{fmtMoney(totals.subtotal)}</span></div>
-          <div style={{display:"flex", justifyContent:"space-between"}}><span style={{color:"#555"}}>IVA 16%</span><span>{fmtMoney(totals.iva)}</span></div>
-          <div style={{display:"flex", justifyContent:"space-between", fontWeight:800, fontSize:15, marginTop:4, borderTop:"1px solid #BFE3E6", paddingTop:4}}><span>Total</span><span>{fmtMoney(totals.total)}</span></div>
-        </div>
+        {totalsBlock}
 
-        {ocGroups(requi).filter(g => g.ocNumber).length > 0 && <div style={{marginTop:16}}>
-          <div className="section-label">Órdenes de compra</div>
-          {ocGroups(requi).filter(g => g.ocNumber).map(g => {
-            const doc = ocDocOf(requi, g.ocNumber);
-            const smallBtn = {background:"#f5f5f5", border:"0.5px solid rgba(0,0,0,0.12)", borderRadius:8, padding:"6px 10px", fontSize:12, cursor:"pointer", whiteSpace:"nowrap"};
-            return <div key={g.key} style={{padding:"10px 12px", border:`${doc ? 1.5 : 0.5}px solid ${doc ? "#9ED8DC" : "rgba(0,0,0,0.1)"}`, borderRadius:10, marginBottom:8, background:doc ? "#F4FBFB" : "#fff"}}>
-              <div style={{display:"flex", alignItems:"center", justifyContent:"space-between", gap:8}}>
-                <div style={{minWidth:0}}>
-                  <div style={{fontSize:13, fontWeight:800, color:T}}>{g.ocNumber} {doc
-                    ? <span style={{fontSize:10, fontWeight:700, background:"#E1F5EE", color:"#137A5A", padding:"2px 7px", borderRadius:20, marginLeft:4}}>✓ Firmada · {doc.company.code}</span>
-                    : <span style={{fontSize:10, fontWeight:700, background:"#F1F1F4", color:"#666", padding:"2px 7px", borderRadius:20, marginLeft:4}}>Borrador</span>}</div>
-                  <div style={{fontSize:12, color:"#555"}}>{g.providerName} · {g.items.length} material{g.items.length === 1 ? "" : "es"} · {fmtMoney(g.total)}</div>
-                  {doc && <div style={{fontSize:11, color:"#888", marginTop:2}}>Firmó {doc.signedBy} · {fmtDateTime(doc.signedAt)}</div>}
-                </div>
-                <button onClick={() => exportRequiPDF(requi, {mode:"compras", providers, ocKey:g.key})} style={smallBtn}>📄 PDF</button>
-              </div>
-              {!readOnly && <div style={{display:"flex", gap:8, marginTop:8}}>
-                {!doc && <button onClick={() => startCreateOc(g)} style={{flex:1, background:T, color:"#fff", border:"none", borderRadius:8, padding:"8px 10px", fontSize:13, fontWeight:700, cursor:"pointer"}}>✍️ Crear orden de compra</button>}
-                {doc && <button onClick={() => handleCancelOc(g)} style={{...smallBtn, color:"#A32D2D", background:"#FCEBEB", border:"1px solid #F09595"}}>Cancelar OC</button>}
-              </div>}
-            </div>;
-          })}
-          {dirty && <div style={{fontSize:11, color:"#B45309"}}>Guarda los cambios para actualizar las órdenes de compra.</div>}
-        </div>}
+        {ocBlock}
+        </>}
       </div>
       <div className="modal-sheet-bottom">
         <div className="btn-row">

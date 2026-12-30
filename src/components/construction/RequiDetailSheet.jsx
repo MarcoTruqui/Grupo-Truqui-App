@@ -4,6 +4,7 @@ import { StatusChip } from "../purchasing/StatusChip";
 import { DeliveryForm } from "../purchasing/DeliveryForm";
 import { SignConfirmSheet, SignatureStamp } from "../purchasing/SignatureBox";
 import { requiStatus, itemStatus, REQUI_STATUS, ITEM_STATUS, fmtDay, fmtDateTime, updateRequiItems, cancelRequi, recordDelivery, markRequiSeen, constructionNeedsAttention, newItemId, isAuthorized, canAuthorizeRequi, authorizeRequi, partidaLabel } from "../../lib/purchasingHelpers";
+import { useIsDesktop } from "../../lib/useIsDesktop";
 import { exportRequiPDF } from "../../lib/purchasingExportPDF";
 
 /* Construction's view of one requi. No prices (those are Compras'). While Compras hasn't
@@ -17,6 +18,7 @@ export function RequiDetailSheet({db, storage, currentUser, requi, materials, on
   const [saving, setSaving] = useState(false);
   const [deliveringId, setDeliveringId] = useState(null);
   const [authorizing, setAuthorizing] = useState(false);
+  const isDesktop = useIsDesktop();
 
   useEffect(() => {
     if (constructionNeedsAttention(requi)) markRequiSeen(db, requi.id, "construction");
@@ -43,7 +45,7 @@ export function RequiDetailSheet({db, storage, currentUser, requi, materials, on
   }
 
   return <div className="modal-overlay" onClick={onClose}>
-    <div className="modal-sheet" onClick={e => e.stopPropagation()}>
+    <div className="modal-sheet wide-sheet" onClick={e => e.stopPropagation()}>
       <div className="modal-handle"/>
       <div className="modal-sheet-scroll" style={{paddingBottom:20}}>
         <div style={{display:"flex", justifyContent:"space-between", alignItems:"center"}}>
@@ -52,6 +54,8 @@ export function RequiDetailSheet({db, storage, currentUser, requi, materials, on
         </div>
         <div className="modal-sub" style={{marginBottom:10}}>{requi.projectName} · Creada {fmtDateTime(requi.createdAt)} por {requi.createdBy}</div>
         {requi.cancelled && <div style={{fontSize:12, color:"#A32D2D", background:"#FCEBEB", borderRadius:10, padding:"8px 12px", marginBottom:12}}>Cancelada por {requi.cancelledBy} · {fmtDateTime(requi.cancelledAt)}</div>}
+        <div className={isDesktop ? "desk-split" : undefined}>
+        <div className={isDesktop ? "desk-side" : undefined} style={isDesktop ? {order:2} : undefined}>
         {requi.authStatus && <div style={{display:"flex", gap:8, marginBottom:12}}>
           <SignatureStamp label="Elaboró" name={requi.createdBy} at={fmtDateTime(requi.createdAt)} url={requi.createdSignatureUrl}/>
           <SignatureStamp label="Autorizó" name={requi.authorizedBy} at={fmtDateTime(requi.authorizedAt)} url={requi.authSignatureUrl} pending={!authorized}/>
@@ -62,8 +66,38 @@ export function RequiDetailSheet({db, storage, currentUser, requi, materials, on
         {!requi.cancelled && <div style={{fontSize:12, color:canEdit ? "#555" : "#534AB7", background:canEdit ? "#f6f6f6" : "#EEEDFE", borderRadius:10, padding:"8px 12px", marginBottom:14}}>
           {canEdit ? "Compras aún no la trabaja: todavía puedes modificarla o cancelarla." : "Compras ya está trabajando esta requi; ya no se puede modificar."}
         </div>}
-
-        {items.map(it => {
+        </div>
+        <div style={{minWidth:0}}>
+        {isDesktop && <table className="desk-table">
+          <thead><tr><th>Material</th><th className="num">Cantidad</th><th>Se necesita</th><th>¿Para qué?</th><th>Partida</th><th>Llegada / entregas</th><th>Estado</th><th/></tr></thead>
+          <tbody>{items.map(it => editing && editLineId === it.id
+            ? <tr key={it.id}><td colSpan={8} style={{background:"#FFF8F2", padding:12}}>
+                <RequiLineForm db={db} currentUser={currentUser} materials={materials} initial={it} submitLabel="Listo" wide
+                  onSubmit={line => { setDraft(d => d.map(x => x.id === it.id ? {...x, ...line} : x)); setEditLineId(null); }} onCancel={() => setEditLineId(null)}/>
+              </td></tr>
+            : <tr key={it.id}>
+                <td style={{fontWeight:600}}>{it.name}</td>
+                <td className="num" style={{whiteSpace:"nowrap"}}><strong>{it.qty}</strong> {it.unit}</td>
+                <td style={{whiteSpace:"nowrap", color:"#B75A17"}}>{it.neededBy ? fmtDay(it.neededBy) : "—"}</td>
+                <td style={{color:"#777"}}>{it.notes || "—"}</td>
+                <td style={{fontSize:11, color:"#7A5C2E"}}>{partidaLabel(it) || "—"}</td>
+                <td style={{fontSize:12}}>
+                  {it.purchased && <div style={{color:"#1F6FB8"}}>{it.eta ? `Llega aprox. ${fmtDay(it.eta)}` : "Comprado"}</div>}
+                  {(it.deliveries || []).map((d, i) => <div key={i} style={{fontSize:11, color:d.status === "full" ? "#137A5A" : "#854F0B"}}>📦 {d.status === "full" ? "Completa" : "Parcial"} · {fmtDateTime(d.at)} · {d.by}{d.note ? ` — ${d.note}` : ""}</div>)}
+                  {!editing && deliveringId === it.id && <DeliveryForm onCancel={() => setDeliveringId(null)}
+                    onSave={async (status, note) => { if (await recordDelivery(currentUser, db, requi.id, it.id, status, note)) setDeliveringId(null); }}/>}
+                </td>
+                <td><StatusChip meta={ITEM_STATUS[itemStatus(it)]}/></td>
+                <td style={{whiteSpace:"nowrap", textAlign:"right"}}>
+                  {editing && <>
+                    <button onClick={() => { setAdding(false); setEditLineId(it.id); }} style={{background:"#f5f5f5", border:"none", borderRadius:8, padding:"6px 10px", fontSize:12, cursor:"pointer"}}>Editar</button>
+                    <button aria-label="Quitar" onClick={() => setDraft(d => d.filter(x => x.id !== it.id))} style={{background:"none", border:"none", color:"#C0392B", fontSize:16, cursor:"pointer"}}>✕</button>
+                  </>}
+                  {!editing && it.purchased && it.deliveryStatus !== "full" && deliveringId !== it.id && <button onClick={() => setDeliveringId(it.id)} style={{background:"#E1F5EE", color:"#137A5A", border:"1.5px solid #A0D9C5", borderRadius:8, padding:"6px 10px", fontSize:12, fontWeight:700, cursor:"pointer"}}>📦 Entrega</button>}
+                </td>
+              </tr>)}</tbody>
+        </table>}
+        {!isDesktop && items.map(it => {
           if (editing && editLineId === it.id) return <div key={it.id} style={{border:"1.5px solid #F0B584", borderRadius:12, padding:12, marginBottom:10}}>
             <RequiLineForm db={db} currentUser={currentUser} materials={materials} initial={it} submitLabel="Listo"
               onSubmit={line => { setDraft(d => d.map(x => x.id === it.id ? {...x, ...line} : x)); setEditLineId(null); }} onCancel={() => setEditLineId(null)}/>
@@ -96,9 +130,11 @@ export function RequiDetailSheet({db, storage, currentUser, requi, materials, on
 
         {editing && !adding && <button onClick={() => { setEditLineId(null); setAdding(true); }} style={{marginTop:12, width:"100%", padding:11, borderRadius:10, border:"1.5px dashed #F0B584", background:"#FFF8F2", color:"#B75A17", fontWeight:700, fontSize:13, cursor:"pointer"}}>+ Agregar material</button>}
         {editing && adding && <div style={{border:"1.5px solid #F0B584", borderRadius:12, padding:12, marginTop:12}}>
-          <RequiLineForm db={db} currentUser={currentUser} materials={materials} submitLabel="Agregar"
+          <RequiLineForm db={db} currentUser={currentUser} materials={materials} submitLabel="Agregar" wide={isDesktop}
             onSubmit={line => { setDraft(d => [...d, {...line, id:newItemId()}]); setAdding(false); }} onCancel={() => setAdding(false)}/>
         </div>}
+        </div>
+        </div>
       </div>
       <div className="modal-sheet-bottom">
         {editing
@@ -106,9 +142,9 @@ export function RequiDetailSheet({db, storage, currentUser, requi, materials, on
               <button className="btn-secondary" onClick={() => { setEditing(false); setEditLineId(null); setAdding(false); }}>Descartar</button>
               <button className="btn-primary" style={{background:"#E87A30"}} onClick={saveEdit}>{saving ? "Guardando…" : "Guardar cambios"}</button>
             </div>
-          : <>
-              {canAuthorize && <button className="btn-primary" style={{background:"#8A6100", marginBottom:10}} onClick={() => setAuthorizing(true)}>✍️ Autorizar y enviar a Compras</button>}
-              {canEdit && <div className="btn-row" style={{marginBottom:10}}>
+          : <div style={isDesktop ? {display:"flex", justifyContent:"flex-end", gap:10} : undefined}>
+              {canAuthorize && <button className="btn-primary" style={{background:"#8A6100", marginBottom:isDesktop ? 0 : 10}} onClick={() => setAuthorizing(true)}>✍️ Autorizar y enviar a Compras</button>}
+              {canEdit && <div className="btn-row" style={{marginBottom:isDesktop ? 0 : 10}}>
                 <button className="btn-red" style={{padding:11, fontSize:14}} onClick={handleCancelRequi}>Cancelar requi</button>
                 <button className="btn-secondary" style={{padding:11, fontSize:14}} onClick={startEdit}>✏️ Modificar</button>
               </div>}
@@ -116,7 +152,7 @@ export function RequiDetailSheet({db, storage, currentUser, requi, materials, on
                 <button className="btn-secondary" onClick={onClose}>Cerrar</button>
                 <button className="btn-primary" style={{background:"#E87A30"}} onClick={() => exportRequiPDF(requi, {mode:"construction"})}>📄 PDF</button>
               </div>
-            </>}
+            </div>}
       </div>
     </div>
     {authorizing && <SignConfirmSheet db={db} storage={storage} currentUser={currentUser} color="#8A6100"

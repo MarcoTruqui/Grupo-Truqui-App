@@ -3,6 +3,8 @@ import { StatusChip } from "./StatusChip";
 import { ComprasRequiSheet } from "./ComprasRequiSheet";
 import { ArrivalsReport } from "./ArrivalsReport";
 import { ProviderSheet } from "./ProviderSheet";
+import { ExpensesSection } from "../expenses/ExpensesSection";
+import { useIsDesktop } from "../../lib/useIsDesktop";
 import { isAuthorized, ensurePurchasingSeed, requiStatus, REQUI_STATUS, comprasNeedsAttention, totalsOf, fmtMoney, fmtDateTime, removeProvider } from "../../lib/purchasingHelpers";
 
 const T = "#0D9DA7";
@@ -23,17 +25,20 @@ function matchesFilter(r, f) {
 }
 
 /* Portal for the Compras (purchasing) role and admin: requis from every construction
-   project, the arrivals report, and the provider list. */
-export function ComprasPortal({db, storage, currentUser, projects, requis:allRequis, providers, onSwitch}) {
+   project, the arrivals report, the provider list, and purchases made outside the requis.
+   fullAccess false (supervisors, construction supervisors, contador): only that last section —
+   they must not see requis or prices. */
+export function ComprasPortal({db, storage, currentUser, projects, requis:allRequis, providers, properties, expenses, fullAccess, pendingRefunds, onSwitch}) {
   // Compras only sees requis the project supervisor (or admin) has authorized.
   const requis = allRequis.filter(isAuthorized);
-  const [tab, setTab] = useState("requis");
+  const [tab, setTab] = useState(fullAccess ? "requis" : "expenses");
   const [filter, setFilter] = useState("active");
   const [projectId, setProjectId] = useState("");
   const [selId, setSelId] = useState(null);
   const [providerSheet, setProviderSheet] = useState(null);
+  const isDesktop = useIsDesktop();
 
-  useEffect(() => { ensurePurchasingSeed(db, currentUser); }, [db, currentUser]);
+  useEffect(() => { if (fullAccess) ensurePurchasingSeed(db, currentUser); }, [db, currentUser, fullAccess]);
 
   const attention = requis.filter(comprasNeedsAttention).length;
   const list = requis
@@ -43,7 +48,7 @@ export function ComprasPortal({db, storage, currentUser, projects, requis:allReq
   const selected = requis.find(r => r.id === selId);
   const projectOpts = [...projects].sort((a, b) => (a.name || "").localeCompare(b.name || ""));
 
-  const TABS = [["requis", "🧾 Requis", attention], ["arrivals", "📦 Llegadas", 0], ["providers", "🏪 Proveedores", 0]];
+  const TABS = [["requis", "🧾 Requis", attention], ["arrivals", "📦 Llegadas", 0], ["providers", "🏪 Proveedores", 0], ["expenses", "💵 Directas y reembolsos", pendingRefunds]];
 
   return <div style={{height:"100%", display:"flex", flexDirection:"column", background:"#f5f5f7"}}>
     <div style={{background:"#fff", padding:"16px 16px 12px", paddingTop:"calc(16px + env(safe-area-inset-top))", borderBottom:"0.5px solid rgba(0,0,0,0.08)", flexShrink:0}}>
@@ -54,28 +59,47 @@ export function ComprasPortal({db, storage, currentUser, projects, requis:allReq
         </div>
         {onSwitch && <button onClick={onSwitch} style={{fontSize:11, padding:"6px 14px", borderRadius:8, border:"0.5px solid rgba(0,0,0,0.12)", background:"#f5f5f5", color:"#555", cursor:"pointer", fontWeight:500}}>⊞ Portales</button>}
       </div>
-      <div style={{display:"flex", gap:6, marginTop:12}}>
+      {fullAccess ? <div style={{display:"flex", gap:6, marginTop:12, ...(isDesktop ? {maxWidth:800} : {})}}>
         {TABS.map(([k, l, badge]) => <div key={k} onClick={() => setTab(k)} style={{flex:1, textAlign:"center", padding:"8px 4px", borderRadius:10, fontSize:12, fontWeight:700, cursor:"pointer", background:tab === k ? "#E6F7F8" : "#f5f5f5", color:tab === k ? T : "#888", border:`1.5px solid ${tab === k ? "#9ED8DC" : "transparent"}`, position:"relative"}}>
           {l}{badge > 0 && <span style={{marginLeft:5, background:"#E87A30", color:"#fff", fontSize:10, padding:"0 6px", borderRadius:20, lineHeight:"16px", display:"inline-block"}}>{badge}</span>}
         </div>)}
-      </div>
+      </div> : <div style={{fontSize:14, fontWeight:700, marginTop:10}}>💵 Compras directas y reembolsos</div>}
     </div>
 
     <div style={{flex:1, overflowY:"auto", padding:"14px 14px 32px", WebkitOverflowScrolling:"touch"}}>
       {tab === "requis" && <>
-        <div className="filter-row">
+        <div style={isDesktop ? {display:"flex", justifyContent:"space-between", alignItems:"center", gap:16, marginBottom:12} : undefined}>
+        <div className="filter-row" style={isDesktop ? {marginBottom:0} : undefined}>
           {LIST_FILTERS.map(([k, l]) => <div key={k} className="filter-pill" onClick={() => setFilter(k)} style={filter === k ? {borderColor:T, background:"#E6F7F8", color:T} : undefined}>
             {l}{k === "new" && attention > 0 ? ` (${attention})` : ""}
           </div>)}
         </div>
-        <div className="field" style={{marginBottom:12}}>
+        <div className="field" style={isDesktop ? {marginBottom:0, width:280} : {marginBottom:12}}>
           <select value={projectId} onChange={e => setProjectId(e.target.value)} style={{padding:"9px 12px", fontSize:14}}>
             <option value="">Todos los proyectos</option>
             {projectOpts.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         </div>
+        </div>
         {list.length === 0 && <div style={{textAlign:"center", color:"#aaa", fontSize:13, padding:30}}>No hay requis aquí.</div>}
-        {list.map(r => {
+        {isDesktop && list.length > 0 && <table className="desk-table">
+          <thead><tr><th>Requi</th><th>Proyecto</th><th>Enviada por</th><th>Fecha</th><th className="num">Materiales</th><th>Órdenes de compra</th><th className="num">Total con IVA</th><th>Estado</th></tr></thead>
+          <tbody>{list.map(r => {
+            const items = r.items || [];
+            const news = comprasNeedsAttention(r);
+            return <tr key={r.id} className="click" onClick={() => setSelId(r.id)}>
+              <td style={news ? {boxShadow:"inset 4px 0 #E87A30"} : undefined}><strong>{r.code}</strong>{news && <span style={{marginLeft:8, background:"#E87A30", color:"#fff", fontSize:9, fontWeight:700, padding:"2px 6px", borderRadius:20}}>{!r.comprasSeenAt && !r.cancelled ? "NUEVA" : "CAMBIOS"}</span>}</td>
+              <td style={{fontWeight:600}}>{r.projectName}</td>
+              <td>{r.createdBy}</td>
+              <td style={{whiteSpace:"nowrap"}}>{fmtDateTime(r.createdAt)}</td>
+              <td className="num">{items.length}</td>
+              <td>{[...new Set(items.map(it => it.ocNumber).filter(Boolean))].join(", ") || "—"}</td>
+              <td className="num" style={{fontWeight:700, color:T}}>{items.some(it => it.unitPrice != null) ? fmtMoney(totalsOf(items).total) : "—"}</td>
+              <td><StatusChip meta={REQUI_STATUS[requiStatus(r)]}/></td>
+            </tr>;
+          })}</tbody>
+        </table>}
+        {!isDesktop && list.map(r => {
           const st = requiStatus(r);
           const items = r.items || [];
           const priced = items.some(it => it.unitPrice != null);
@@ -96,11 +120,14 @@ export function ComprasPortal({db, storage, currentUser, projects, requis:allReq
         })}
       </>}
 
+      {tab === "expenses" && <ExpensesSection db={db} storage={storage} currentUser={currentUser} expenses={expenses} projects={projects} properties={properties}/>}
+
       {tab === "arrivals" && <ArrivalsReport requis={requis} projects={projectOpts} showProject={true}/>}
 
       {tab === "providers" && <>
-        <button className="btn-primary" style={{background:T, marginBottom:14}} onClick={() => setProviderSheet({})}>+ Nuevo proveedor</button>
+        <button className="btn-primary" style={{background:T, marginBottom:14, ...(isDesktop ? {width:"auto", padding:"10px 20px"} : {})}} onClick={() => setProviderSheet({})}>+ Nuevo proveedor</button>
         {providers.length === 0 && <div style={{textAlign:"center", color:"#aaa", fontSize:13, padding:20}}>Sin proveedores aún.</div>}
+        <div className={isDesktop ? "desk-cards" : undefined}>
         {[...providers].sort((a, b) => a.name.localeCompare(b.name)).map(p => <div key={p.id} className="task-item" style={{cursor:"default"}}>
           <div style={{display:"flex", justifyContent:"space-between", alignItems:"center", gap:8}}>
             <div style={{minWidth:0}}>
@@ -113,6 +140,7 @@ export function ComprasPortal({db, storage, currentUser, projects, requis:allReq
             </div>
           </div>
         </div>)}
+        </div>
       </>}
     </div>
 

@@ -115,3 +115,30 @@ input,select,textarea{outline:none;-webkit-appearance:none}
 .tab-bar{display:flex;gap:0;margin-bottom:14px;border-bottom:1.5px solid #f0f0f0}
 .tab-btn{flex:1;padding:10px 0;font-size:12px;font-weight:500;color:#888;background:none;border:none;border-bottom:2px solid transparent;cursor:pointer;margin-bottom:-1.5px}
 .tab-btn.active{font-weight:700;color:#534AB7;border-bottom-color:#534AB7}
+/* ===== Computer layout (see lib/useIsDesktop.js) — nothing here applies to phones ===== */
+@media (min-width:1000px){
+  .modal-overlay:has(>.wide-sheet){align-items:center}
+  .wide-sheet{max-width:min(1560px,97vw);height:95vh;border-radius:16px;padding-top:16px;overflow:hidden}
+  .wide-sheet.mid{max-width:920px;height:auto;max-height:92vh}
+  .wide-sheet>.modal-handle{display:none}
+  .wide-sheet .modal-sheet-bottom{padding:10px 20px}
+  .wide-sheet .modal-sheet-bottom .btn-row{justify-content:flex-end}
+  .wide-sheet .modal-sheet-bottom button{flex:0 0 auto;width:auto;min-width:150px;padding:10px 18px;font-size:14px}
+}
+.desk-split{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:16px;align-items:start}
+.desk-side{position:sticky;top:0}
+.desk-table{width:100%;border-collapse:separate;border-spacing:0;background:#fff;border:1px solid #e6e6ea;border-radius:12px;font-size:13px}
+.desk-table th{position:sticky;top:0;z-index:1;text-align:left;font-size:10px;font-weight:700;color:#777;text-transform:uppercase;letter-spacing:.04em;padding:8px;background:#f6f6f8;border-bottom:1px solid #e6e6ea;white-space:nowrap}
+.desk-table th:first-child{border-top-left-radius:12px;padding-left:12px}
+.desk-table th:last-child{border-top-right-radius:12px}
+.desk-table td{padding:7px 8px;border-bottom:1px solid #f0f0f2;vertical-align:middle;overflow-wrap:anywhere}
+.desk-table td:first-child{padding-left:12px}
+.desk-table tr:last-child td{border-bottom:none}
+.desk-table .num{text-align:right;font-variant-numeric:tabular-nums}
+.desk-table tr.click{cursor:pointer}
+.desk-table tr.click:hover td{background:#fafafc}
+.desk-table input:not([type=checkbox]),.desk-table select{width:100%;font-size:13px;border:1.5px solid #e3e3e8;border-radius:8px;padding:6px 7px;background:#fff;color:#1a1a1a}
+.desk-table input:focus,.desk-table select:focus{border-color:#0D9DA7}
+.desk-table input:disabled{background:#f7f7f8}
+.desk-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px}
+.desk-cards .task-item{margin-bottom:0}
